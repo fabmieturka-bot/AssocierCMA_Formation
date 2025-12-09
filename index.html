@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Jeu Mémoire – CFA</title>
+  <style>
+    :root{
+      --bg1: #4e73df;
+      --bg2: #1cc88a;
+      --card-bg: #f0f4ff;
+      --card-border: #d0d8ff;
+      --accent: #2e59d9;
+      --text: #172034;
+      --muted: #667085;
+    }
+    [data-theme="dark"]{
+      --bg1: #0f1724;
+      --bg2: #0b3a2e;
+      --card-bg: #0b1220;
+      --card-border: #1b2a44;
+      --accent: #7aa2ff;
+      --text: #e6eef8;
+      --muted: #a9b7d6;
+    }
+
+    html,body{height:100%;}
+    body{
+      margin:0;
+      font-family: "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(135deg,var(--bg1),var(--bg2));
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:28px;
+      color:var(--text);
+      font-size:0.9rem; /* un peu plus petit */
+    }
+
+    .container{
+      width:100%;
+      max-width:920px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.98), rgba(255,255,255,0.95));
+      border-radius:18px;
+      padding:22px;
+      box-shadow:0 18px 50px rgba(8,15,52,0.25);
+      border:1px solid rgba(255,255,255,0.6);
+      transition:all .3s ease;
+    }
+    [data-theme="dark"] .container{
+      background:linear-gradient(180deg, rgba(6,10,20,0.9), rgba(8,14,26,0.85));
+      border:1px solid rgba(255,255,255,0.04);
+    }
+
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{margin:0;font-size:1.4rem;color:var(--accent)}
+    .sub{color:var(--muted);font-size:0.95rem}
+
+    /* pseudo */
+    .controls{display:flex;gap:12px;align-items:center;margin-top:14px}
+    .pseudo-wrap{display:flex;gap:8px;align-items:center}
+    input#pseudo{
+      padding:10px 12px;border-radius:12px;border:2px solid var(--accent);outline:none;min-width:180px;
+      background:transparent;color:var(--text);box-shadow:inset 0 2px 6px rgba(0,0,0,0.04)
+    }
+    input#pseudo::placeholder{color:var(--muted)}
+
+    button{padding:10px 14px;border-radius:12px;border:none;background:var(--accent);color:white;cursor:pointer;font-weight:600}
+    button.ghost{background:transparent;border:2px solid rgba(0,0,0,0.06);color:var(--text)}
+
+    /* stats */
+    .stats{display:flex;gap:16px;align-items:center;margin-top:16px}
+    .stat{background:var(--card-bg);padding:8px 12px;border-radius:10px;border:1px solid var(--card-border);box-shadow:0 6px 18px rgba(11,20,40,0.06)}
+
+    /* grid responsive */
+    .memory-grid{
+      display:grid;
+      grid-template-columns: repeat(4,1fr);
+      gap:12px;
+      margin-top:18px;
+    }
+    @media (max-width:760px){
+      .memory-grid{grid-template-columns: repeat(3,1fr);}
+      .container{padding:16px}
+      input#pseudo{min-width:120px}
+    }
+    @media (max-width:420px){
+      .memory-grid{grid-template-columns: repeat(2,1fr);gap:10px}
+      .card-inner{height:92px}
+    }
+
+    /* card flip 3D */
+    .card{
+      perspective:1000px;
+      height:110px;
+    }
+    .card-inner{
+      position:relative;
+      width:100%;height:100%;border-radius:12px;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.2,.9,.3,1);
+      box-shadow:0 8px 22px rgba(11,20,40,0.08);border:2px solid var(--card-border);background:transparent;display:flex;align-items:center;justify-content:center
+    }
+    .card.flipped .card-inner{transform:rotateY(180deg)}
+
+    .face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:12px;backface-visibility:hidden;padding:8px;text-align:center}
+    .front{background:var(--card-bg);color:var(--text);}
+    .back{background:var(--accent);color:white;transform:rotateY(180deg);}
+
+    .card.matched .card-inner{box-shadow:0 10px 28px rgba(28,200,138,0.14);border-color:#12b46f}
+
+    /* leaderboard */
+    #leaderboard{margin-top:20px;background:transparent;padding-top:6px}
+    #ranking{margin:0 0 8px 16px}
+
+    /* footer small */
+    .footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px}
+    .toggle{display:flex;gap:8px;align-items:center}
+
+  </style>
+</head>
+<body>
+  <div class="container" id="app">
+    <header>
+      <div>
+        <h1>Jeu de Mémoire – CFA</h1>
+        <div class="sub">Associe chaque <strong>centre</strong> avec son <strong>numéro de département</strong></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <label style="font-size:0.9rem;color:var(--muted);">Thème</label>
+        <select id="themeSelect" aria-label="Choix du thème">
+          <option value="light">Clair</option>
+          <option value="dark">Sombre</option>
+        </select>
+      </div>
+    </header>
+
+    <div class="controls">
+      <div class="pseudo-wrap">
+        <input id="pseudo" placeholder="Ex : apprenti75" />
+        <button id="startBtn">Commencer</button>
+        <button id="replayBtn" class="ghost">Rejouer</button>
+      </div>
+
+      <div style="flex:1"></div>
+
+      <div class="stats">
+        <div class="stat">Score : <strong id="score">0</strong></div>
+        <div class="stat">Temps : <strong id="timer">0</strong>s</div>
+        <div class="stat">Paires trouvées : <strong id="found">0</strong>/9</div>
+      </div>
+    </div>
+
+    <div id="game-area">
+      <div class="memory-grid" id="grid"></div>
+    </div>
+
+    <div id="leaderboard">
+      <h3 style="margin:12px 0 8px 0;color:var(--muted)">Top 20 joueurs</h3>
+      <ol id="ranking"></ol>
+    </div>
+
+    <div class="footer">
+      <div style="color:var(--muted);font-size:0.9rem">Sons : bonne paire / erreur (fichiers good.mp3 & bad.mp3 dans le même dossier)</div>
+      <div style="font-size:0.85rem;color:var(--muted)">Version améliorée : flip 3D, responsive, SVG intégrés</div>
+    </div>
+  </div>
+
+<script>
+// Données paires
+const items = [
+  { text: "CMA Formation La Palme", value: "47" },
+  { text: "CMA Formation Boulazac", value: "24" },
+  { text: "CMA Formation Mont de Marsan", value: "40" },
+  { text: "CMA Formation Barbezieux", value: "16" },
+  { text: "CMA Formation Lagord", value: "17" },
+  { text: "CMA Formation Niort", value: "79" },
+  { text: "CMA Formation Le Moulin Rabaud", value: "87" },
+  { text: "CMA Formation Bayonne", value: "64" },
+  { text: "CMA Formation Saint-Benoît", value: "86" }
+];
+
+// SVG icons (personalisez si vous voulez) - clefs = value
+const icons = {
+  "47": `<svg viewBox="0 0 24 24" width="48" height="48" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="14" x="2" y="5" rx="2" fill="white" stroke="#2e59d9" stroke-width="1.2"/></svg>`,
+  "24": `<svg viewBox="0 0 24 24" width="48" height="48" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="10" r="5" fill="white" stroke="#2e59d9" stroke-width="1.2"/></svg>`,
+  "40": `<svg viewBox="0 0 24 24" width="48" height="48" xmlns="http://www.w3.org/2000/svg"><path d="M3 21h18v-8l-9-6-9 6v8z" fill="white" stroke="#2e59d9" stroke-width="1.2"/></svg>`,
+  "16": `<svg viewBox="0 0 24 24" width="48" height="48" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="6" width="16" height="12" rx="2" fill="white" stroke="#2e59d9" stroke-width="1.2"/><path d="M8 10h8" stroke="#2e59d9" stroke-width="1.2"/></svg>`,
+  "17": `<svg viewBox="0 0 24 24" width="48" height="48" xmlns="http://www.w3.org/2000/svg"><path d="M2 21h20v-6l-10-7-10 7v6z" fill="white" stroke="#2e59d9" stroke-width="1.2"/></svg>`,
+  "79": `<svg viewBox="0 0 24 24" width="48" height="48" xmlns="http://www.w3.org/2000/svg"><path d="M12 2l7 6v12h-14V8l7-6z" fill="white" stroke="#2e59d9" stroke-width="1.2"/></svg>`,
+  "87": `<svg viewBox="0 0 24 24" width="48" height="48" xmlns="http://www.w3.org/2000/svg"><circle cx="6" cy="8" r="2" fill="white" stroke="#2e59d9" stroke-width="1.2"/><circle cx="18" cy="8" r="2" fill="white" stroke="#2e59d9" stroke-width="1.2"/><path d="M3 20c3-4 9-4 9-4s6 0 9 4" fill="none" stroke="#2e59d9" stroke-width="1.2"/></svg>`,
+  "64": `<svg viewBox="0 0 24 24" width="48" height="48" xmlns="http://www.w3.org/2000/svg"><path d="M3 11h18v10H3zM3 11l9-8 9 8" fill="white" stroke="#2e59d9" stroke-width="1.2"/></svg>`,
+  "86": `<svg viewBox="0 0 24 24" width="48" height="48" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="4" width="18" height="14" rx="2" fill="white" stroke="#2e59d9" stroke-width="1.2"/><path d="M3 10h18" stroke="#2e59d9" stroke-width="1.2"/></svg>`
+};
+
+// sons
+const goodSound = new Audio('good.mp3');
+const badSound = new Audio('bad.mp3');
+
+// état du jeu
+let score = 0; let time = 0; let interval=null; let currentPseudo = '';
+let flippedCards = []; let matchedCount = 0;
+
+const startBtn = document.getElementById('startBtn');
+const replayBtn = document.getElementById('replayBtn');
+const grid = document.getElementById('grid');
+const gameArea = document.getElementById('game-area');
+const scoreEl = document.getElementById('score');
+const timerEl = document.getElementById('timer');
+const foundEl = document.getElementById('found');
+
+startBtn.addEventListener('click', ()=>{
+  const p = document.getElementById('pseudo').value.trim();
+  if(!p) return alert('Merci d\'entrer un pseudo !');
+  currentPseudo = p; startGame();
+});
+
+replayBtn.addEventListener('click', ()=>{
+  if(!currentPseudo) return alert('Lance une partie d\'abord');
+  resetGame();
+});
+
+// theme
+const themeSelect = document.getElementById('themeSelect');
+function applyTheme(t){
+  if(t==='dark'){document.documentElement.setAttribute('data-theme','dark');}
+  else{document.documentElement.removeAttribute('data-theme');}
+}
+themeSelect.addEventListener('change',e=>applyTheme(e.target.value));
+applyTheme('light');
+
+function startGame(){
+  setupCards();
+  gameArea.style.display='block';
+  score=0;time=0;matchedCount=0;flippedCards=[];updateStats();
+  clearInterval(interval);interval=setInterval(()=>{time++; updateStats()},1000);
+}
+
+function resetGame(){
+  // réinitialise la partie sans toucher au classement
+  clearInterval(interval);
+  setupCards(); score=0;time=0;matchedCount=0;flippedCards=[];updateStats();
+  interval=setInterval(()=>{time++; updateStats()},1000);
+}
+
+function setupCards(){
+  grid.innerHTML='';
+  let cards = [];
+  items.forEach(it=>{cards.push({display:it.text,value:it.value,type:'text'});cards.push({display:it.value,value:it.value,type:'num'})});
+  cards = cards.sort(()=>Math.random()-0.5);
+  cards.forEach(obj=>{
+    const el = createCard(obj);
+    grid.appendChild(el);
+  });
+}
+
+function createCard(obj){
+  const wrapper = document.createElement('div'); wrapper.className='card';
+  const inner = document.createElement('div'); inner.className='card-inner';
+  const front = document.createElement('div'); front.className='face front';
+  const back = document.createElement('div'); back.className='face back';
+
+  // contenu front (icone + petit label)
+  const iconWrap = document.createElement('div'); iconWrap.style.display='flex';iconWrap.style.flexDirection='column';iconWrap.style.alignItems='center';
+  const svg = document.createElement('div'); svg.innerHTML = icons[obj.value] || '';
+  svg.style.marginBottom='6px'; svg.style.filter = 'drop-shadow(0 2px 6px rgba(0,0,0,0.06))';
+  const label = document.createElement('div'); label.style.fontSize='0.82rem'; label.style.color='var(--muted)'; label.textContent = (obj.type==='text')? obj.display : '';
+  iconWrap.appendChild(svg); iconWrap.appendChild(label);
+  front.appendChild(iconWrap);
+
+  // contenu back (texte ou numero en grand)
+  const big = document.createElement('div'); big.style.fontSize='0.95rem'; big.style.padding='6px'; big.style.wordBreak='break-word'; big.style.lineHeight='1.1';
+  big.style.fontWeight=700; big.textContent = obj.display;
+  back.appendChild(big);
+
+  inner.appendChild(front); inner.appendChild(back);
+  wrapper.appendChild(inner);
+  wrapper.dataset.value = obj.value;
+  wrapper.dataset.type = obj.type;
+
+  wrapper.addEventListener('click',()=>flipCard(wrapper));
+  return wrapper;
+}
+
+function flipCard(card){
+  if(card.classList.contains('matched')) return;
+  if(card.classList.contains('flipped')) return;
+  if(flippedCards.length===2) return;
+
+  card.classList.add('flipped');
+  flippedCards.push(card);
+
+  if(flippedCards.length===2){
+    const [a,b] = flippedCards;
+    if(a.dataset.value===b.dataset.value && a.dataset.type !== b.dataset.type){
+      // bonne paire
+      a.classList.add('matched'); b.classList.add('matched'); matchedCount++;
+      score += 10; goodSound.play();
+      flippedCards = [];
+      updateStats();
+      if(matchedCount === items.length){
+        // fin
+        clearInterval(interval);
+        saveScore(currentPseudo, score, time);
+        updateRanking();
+        setTimeout(()=>alert(`Bravo ${currentPseudo} ! Score ${score} en ${time}s`),200);
+      }
+    } else {
+      // mauvaise paire
+      badSound.play();
+      setTimeout(()=>{
+        a.classList.remove('flipped'); b.classList.remove('flipped');
+        flippedCards = [];
+      },700);
+    }
+  }
+}
+
+function updateStats(){
+  scoreEl.textContent = score; timerEl.textContent = time; foundEl.textContent = matchedCount;
+}
+
+// classement localStorage
+function saveScore(pseudo,score,time){
+  let data = JSON.parse(localStorage.getItem('leaderboard'))||[];
+  data.push({pseudo,score,time,date:new Date().toISOString()});
+  data.sort((x,y)=> y.score - x.score || x.time - y.time);
+  data = data.slice(0,20);
+  localStorage.setItem('leaderboard',JSON.stringify(data));
+}
+
+function updateRanking(){
+  const list = document.getElementById('ranking'); list.innerHTML='';
+  const data = JSON.parse(localStorage.getItem('leaderboard'))||[];
+  data.forEach(item=>{
+    const li = document.createElement('li'); li.textContent = `${item.pseudo} – ${item.score} pts – ${item.time}s`;
+    list.appendChild(li);
+  });
+}
+
+// Chargement initial
+updateRanking();
+</script>
+</body>
+</html>
